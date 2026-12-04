@@ -49,7 +49,7 @@ function isSafeUrl(url) {
 router.get('/', async (_req, res) => {
   try {
     const items = await Media.find().lean();
-    res.set('Cache-Control', 'public, max-age=30');
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.json(Object.fromEntries(items.map((m) => [m.key, m.url])));
   } catch (err) {
     console.error('[media] Error fetching media keys:', err);
@@ -57,12 +57,17 @@ router.get('/', async (_req, res) => {
   }
 });
 
-/** Automatically applies f_auto,q_auto:good,w_1920,c_limit to Cloudinary delivery URLs */
+/** Automatically applies Cloudinary delivery optimization flags (f_mp4 for videos, f_auto for images) */
 function optimizeCloudinaryUrl(url) {
   if (typeof url !== 'string' || !url.includes('res.cloudinary.com') || !url.includes('/upload/')) {
     return url;
   }
-  if (url.includes('f_auto') || url.includes('q_auto')) {
+  if (url.includes('f_auto') || url.includes('q_auto') || url.includes('f_mp4') || url.includes('vc_auto')) {
+    return url;
+  }
+  const isVideo = url.includes('/video/upload/') || /\.(mp4|webm|mov)$/i.test(url);
+  if (isVideo) {
+    // Videos are compressed at upload time; on-the-fly transforms can be refused for large sources, so serve as-is
     return url;
   }
   return url.replace('/upload/', '/upload/f_auto,q_auto:good,w_1920,c_limit/');
@@ -104,7 +109,15 @@ router.delete('/:key', requireAdmin, csrfGuard, async (req, res) => {
 
 router.post('/upload', requireAdmin, csrfGuard, (req, res) => {
   upload.single('file')(req, res, async (err) => {
-    if (err) return res.status(400).json({ error: err.message });
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        const ceilingMb = Math.max(config.maxUploadMb || 50, config.maxVideoUploadMb || 250);
+        return res.status(400).json({
+          error: `File exceeds maximum allowed upload size (${ceilingMb} MB). Please select a file under ${ceilingMb} MB.`,
+        });
+      }
+      return res.status(400).json({ error: err.message });
+    }
     if (!req.file) return res.status(400).json({ error: 'No file provided' });
     const full = path.join(UPLOAD_DIR, req.file.filename);
 
@@ -114,24 +127,61 @@ router.post('/upload', requireAdmin, csrfGuard, (req, res) => {
     }
 
     // If Cloudinary is configured, upload with transformation flags and delete local temp file
+    // Large videos (>50 MB) use chunked upload_large and auto-compress down to standard 1080p web bitrate
     if (hasCloudinary) {
-      try {
-        const isVideo = req.file.mimetype.startsWith('video/');
-        const result = await cloudinary.uploader.upload(full, {
-          folder: 'harwest_uploads',
-          resource_type: isVideo ? 'video' : 'image',
-          transformation: [
-            { width: 1920, crop: 'limit', quality: 'auto:good', fetch_format: 'auto' },
-          ],
+      const isVideo = req.file.mimetype.startsWith('video/');
+      const baseOpts = {
+        folder: 'harwest_uploads',
+        resource_type: isVideo ? 'video' : 'image',
+        chunk_size: 6 * 1024 * 1024,
+      };
+      // NOTE: cloudinary.uploader.upload_large() returns a stream (NOT a promise) -> must use its callback
+      const send = (opts) =>
+        new Promise((resolve, reject) => {
+          const cb = (error, result) => {
+            if (error) return reject(error);
+            if (!result || !(result.secure_url || result.url)) {
+              return reject(new Error('Cloudinary returned no file URL'));
+            }
+            resolve(result);
+          };
+          if (isVideo || req.file.size > 20 * 1024 * 1024) {
+            cloudinary.uploader.upload_large(full, opts, cb);
+          } else {
+            cloudinary.uploader.upload(full, opts, cb);
+          }
         });
+
+      try {
+        let result;
+        if (isVideo) {
+          // Attempt 1: compress on ingest (1080p cap, auto quality). Attempt 2: store original if Cloudinary refuses to transform it.
+          try {
+            result = await send({
+              ...baseOpts,
+              transformation: [{ width: 1920, height: 1080, crop: 'limit', quality: 'auto:good' }],
+            });
+          } catch (compressErr) {
+            console.warn('[media] Video compress-on-upload failed, retrying with original:', compressErr?.message || compressErr);
+            result = await send(baseOpts);
+          }
+        } else {
+          result = await send({
+            ...baseOpts,
+            transformation: [{ width: 1920, crop: 'limit', quality: 'auto:good', fetch_format: 'auto' }],
+          });
+        }
         try { fs.unlinkSync(full); } catch {}
 
-        const finalUrl = optimizeCloudinaryUrl(result.secure_url);
-        return res.json({ url: finalUrl });
+        const rawUrl = (result.secure_url || result.url || '').replace(/^http:\/\//, 'https://');
+        const finalUrl = optimizeCloudinaryUrl(rawUrl);
+        return res.json({ url: finalUrl, originalSize: req.file.size });
       } catch (cloudErr) {
         console.error('[media] Cloudinary upload error:', cloudErr);
-        // Fall back to local URL if Cloudinary upload failed
-        return res.json({ url: `/uploads/${req.file.filename}` });
+        try { fs.unlinkSync(full); } catch {}
+        const reason = cloudErr?.message || cloudErr?.error?.message || 'unknown error';
+        // Never silently save a local /uploads path for videos: it cannot play on the deployed site
+        return res.status(502).json({ error: `Cloud upload failed: ${reason}` });
       }
     }
 

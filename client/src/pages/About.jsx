@@ -1,6 +1,7 @@
 import { ShieldCheck, Target, Eye, Sun, Droplets, Recycle, Leaf, Sparkles, CheckCircle2 } from 'lucide-react';
 import { useAsset } from '../context/MediaContext';
 import { PageHero, SectionTitle, Button } from '../components/ui';
+import SEO from '../components/SEO';
 import { Reveal } from '../lib/motion';
 import { SITE, CERTIFICATIONS } from '../config/siteContent';
 
@@ -10,6 +11,13 @@ export default function About() {
 
   return (
     <>
+      <SEO
+        title="About HarWest — Sustainable Coir Substrates Manufacturer in Pollachi"
+        description="Rooted in the coconut heartland of Pollachi, India, HarWest Coir Substrates crafts 100% natural, peat-free, RHP & SA 8000 compliant cocopeat growing media exported to 25+ countries."
+        keywords="about HarWest Coir, Pollachi cocopeat manufacturer, sustainable peat-free growing media, SA 8000 coir exporter India"
+        path="/about"
+        image={factory}
+      />
       <PageHero
         breadcrumb="About Us"
         eyebrow="About HarWest"
@@ -34,8 +42,8 @@ export default function About() {
           <div className="absolute -bottom-6 -right-4 flex h-32 w-32 items-center justify-center rounded-full border-4 border-white bg-leaf-900 p-2 text-center text-white shadow-xl ring-2 ring-coconut-400/40">
             <div className="flex flex-col items-center">
               <Leaf size={20} className="text-coconut-300" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-coconut-200">100% Coir</span>
-              <span className="text-[9px] text-white/80">Finest Raw Husk</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-coconut-200">Finest Raw Husk</span>
+              <span className="text-[9px] text-white/80"></span>
             </div>
           </div>
         </Reveal>
@@ -46,8 +54,17 @@ export default function About() {
             <h2 className="mt-2 text-3xl font-bold tracking-tight text-shell-900 sm:text-4xl">
               Sustainable Coir Solutions, Rooted in Tropical India
             </h2>
-            <p className="mt-4 text-shell-700 leading-relaxed">
-              At {SITE.name}, we manufacture premium coconut-based growing mediums designed for optimal plant health and commercial crop yield. We collaborate closely with smallholder coconut farmers in Pollachi to ensure high-quality raw materials and support sustainable farming livelihoods.
+            <p className="mt-4 text-shell-800 leading-relaxed font-semibold text-leaf-800">
+              HARWEST is a blend of two meaningful words – HARVEST + WEST (WESTERN GHATS).
+            </p>
+            <p className="mt-3 text-shell-700 leading-relaxed">
+              <strong className="text-shell-900">WEST</strong> represents the <b>Western Ghats</b>, particularly Pollachi, Tamil Nadu, a region renowned for its rich coconut-growing heritage. This is where our journey begins, transforming carefully sourced coconut resources into premium-quality cocopeat for global markets.
+            </p>
+            <p className="mt-3 text-shell-700 leading-relaxed">
+              <strong className="text-shell-900">HARVEST</strong> reflects our purpose – helping growers achieve healthier plant growth, greater productivity and better yields.
+            </p>
+            <p className="mt-4 border-l-2 border-leaf-600 pl-3.5 font-head text-sm sm:text-base font-bold text-leaf-900 italic bg-leaf-50/50 py-1.5 rounded-r-lg">
+              HARWEST – Rooted in the Western Ghats. Growing Better Harvests Worldwide.
             </p>
             <p className="mt-3 text-shell-700 leading-relaxed">
               Our commitment to environmental stewardship drives us to prioritize tropical solar drying and water recycling in our production processes, minimizing our carbon and environmental footprint. Our products stand out for their superior quality, low electrical conductivity, and eco-conscious nature.
@@ -126,7 +143,7 @@ export default function About() {
       </section>
 
       {/* MADE WITH CARE: RAW MATERIAL, ENERGY, WATER (As requested from kayacoir) */}
-      <section className="mx-auto max-w-6xl px-6 py-24">
+      <section className="mx-auto max-w-6xl px-6 pt-12 sm:pt-16 pb-6 sm:pb-8">
         <SectionTitle
           center
           eyebrow="Eco Stewardship"

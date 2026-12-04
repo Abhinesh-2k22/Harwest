@@ -24,6 +24,7 @@ export const config = {
     : 'dev_secret_harwest_coir_at_least_32_characters_long_for_security',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
   maxUploadMb: Number(process.env.MAX_UPLOAD_MB) || 50,
+  maxVideoUploadMb: Number(process.env.MAX_VIDEO_UPLOAD_MB) || 250,
   trashTimerSeconds: Number(process.env.TRASH_TIMER_SECONDS) || 30,
   cookieName: 'hw_admin',
   cloudinary: {
@@ -32,4 +33,12 @@ export const config = {
     apiSecret: process.env.CLOUDINARY_API_SECRET && !process.env.CLOUDINARY_API_SECRET.startsWith('PASTE_') ? process.env.CLOUDINARY_API_SECRET : '',
     url: process.env.CLOUDINARY_URL && !process.env.CLOUDINARY_URL.includes('<') && !process.env.CLOUDINARY_URL.startsWith('PASTE_') ? process.env.CLOUDINARY_URL : '',
   },
+  googleSheetsWebhookUrl:
+    process.env.GOOGLE_SHEETS_WEBHOOK_URL && !process.env.GOOGLE_SHEETS_WEBHOOK_URL.startsWith('PASTE_')
+      ? process.env.GOOGLE_SHEETS_WEBHOOK_URL.trim()
+      : '',
+  notifyEmail:
+    process.env.NOTIFY_EMAIL && !process.env.NOTIFY_EMAIL.startsWith('PASTE_')
+      ? process.env.NOTIFY_EMAIL.trim()
+      : 'harwestcoir@gmail.com',
 };

@@ -1,13 +1,75 @@
 import { Router } from 'express';
 import { Enquiry } from '../models.js';
+import { config } from '../config.js';
 import { requireAdmin, csrfGuard } from '../middleware/auth.js';
 
 const router = Router();
 
+/**
+ * Non-blocking webhook call to Google Apps Script.
+ * Appends the enquiry to Google Sheets AND sends an instant email notification.
+ */
+async function forwardEnquiryToGoogleWebhook(enquiry) {
+  const webhookUrl = config.googleSheetsWebhookUrl;
+  if (!webhookUrl) return;
+
+  try {
+    const createdAt = enquiry.createdAt ? new Date(enquiry.createdAt) : new Date();
+    const istTimestamp =
+      createdAt.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      }) + ' IST';
+
+    const payload = {
+      id: String(enquiry._id || ''),
+      timestamp: istTimestamp,
+      enquiryType: enquiry.enquiryType === 'domestic' ? 'Domestic (India)' : 'International',
+      name: enquiry.name || '',
+      company: enquiry.company || '',
+      location:
+        enquiry.enquiryType === 'domestic'
+          ? enquiry.state || ''
+          : enquiry.country || '',
+      country: enquiry.country || '',
+      state: enquiry.state || '',
+      email: enquiry.email || '',
+      phone: enquiry.phone || '',
+      product: enquiry.product || '',
+      volume: enquiry.volume || '',
+      message: enquiry.message || '',
+      notifyEmail: config.notifyEmail,
+    };
+
+    const res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      redirect: 'follow',
+    });
+
+    if (!res.ok) {
+      console.warn(`[enquiries] Google Webhook responded with HTTP ${res.status}`);
+    } else {
+      console.log('[enquiries] Forwarded enquiry to Google Sheets & Email webhook.');
+    }
+  } catch (err) {
+    console.error('[enquiries] Failed to forward enquiry to Google Webhook:', err.message);
+  }
+}
+
 // PUBLIC: Submit customer enquiry
 router.post('/', async (req, res) => {
   try {
-    const { name, email, phone, product, volume, message } = req.body || {};
+    const { name, email, phone, product, volume, message, company, country, state } = req.body || {};
+    const enquiryType = req.body?.enquiryType === 'domestic' ? 'domestic' : 'international';
+    const clip = (v, n = 200) => (v || '').toString().trim().slice(0, n);
 
     if (!name || typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({ error: 'Please enter your name.' });
@@ -18,19 +80,32 @@ router.post('/', async (req, res) => {
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ error: 'Please enter a message or specifications.' });
     }
+    if (enquiryType === 'international' && !clip(country)) {
+      return res.status(400).json({ error: 'Please enter your country.' });
+    }
+    if (enquiryType === 'domestic' && !clip(state)) {
+      return res.status(400).json({ error: 'Please enter your state.' });
+    }
 
     const clientIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '';
 
     const enquiry = await Enquiry.create({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      phone: (phone || '').toString().trim(),
-      product: (product || '').toString().trim(),
-      volume: (volume || '').toString().trim(),
-      message: message.trim(),
+      enquiryType,
+      name: clip(name),
+      company: clip(company),
+      country: enquiryType === 'international' ? clip(country) : '',
+      state: enquiryType === 'domestic' ? clip(state) : '',
+      email: email.trim().toLowerCase().slice(0, 254),
+      phone: clip(phone, 40),
+      product: clip(product),
+      volume: clip(volume),
+      message: message.trim().slice(0, 5000),
       status: 'new',
       clientIp: String(clientIp).split(',')[0].trim(),
     });
+
+    // Fire-and-forget webhook to Google Sheets + Email notification
+    forwardEnquiryToGoogleWebhook(enquiry);
 
     res.status(201).json({
       success: true,

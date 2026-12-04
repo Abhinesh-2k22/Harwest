@@ -36,16 +36,57 @@ export function MediaProvider({ children }) {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  // Keep the browser tab favicon in sync with the active Cloudinary branding.logo
+  useEffect(() => {
+    const rawLogo = overrides['branding.logo'] || ASSET_DEFAULTS['branding.logo']?.url;
+    if (!rawLogo) return;
+    const faviconUrl = optimizeCloudinaryUrl(rawLogo);
+    const icons = document.querySelectorAll("link[rel*='icon']");
+    if (icons.length > 0) {
+      icons.forEach((el) => {
+        el.href = faviconUrl;
+      });
+    } else {
+      const link = document.createElement('link');
+      link.rel = 'icon';
+      link.href = faviconUrl;
+      document.head.appendChild(link);
+    }
+  }, [overrides]);
+
+  const setOverrideLocally = useCallback((key, url) => {
+    setOverrides((prev) => {
+      const next = { ...prev, [key]: url };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  const removeOverrideLocally = useCallback((key) => {
+    setOverrides((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       overrides,
       refresh,
+      setOverrideLocally,
+      removeOverrideLocally,
       get: (key) => {
         const raw = overrides[key] || ASSET_DEFAULTS[key]?.url || '';
         return optimizeCloudinaryUrl(raw);
       },
     }),
-    [overrides, refresh]
+    [overrides, refresh, setOverrideLocally, removeOverrideLocally]
   );
   return <MediaContext.Provider value={value}>{children}</MediaContext.Provider>;
 }
