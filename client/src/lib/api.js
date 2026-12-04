@@ -119,6 +119,8 @@ export const api = {
   // --- Enquiries (Contact Form Submissions) ---
   submitEnquiry: (data) => request('/enquiries', { method: 'POST', body: data }),
   getEnquiries: (status) => request(status ? `/enquiries?status=${status}` : '/enquiries'),
+  getEnquiryWebhookStatus: () => request('/enquiries/webhook-status'),
+  retryEnquirySync: (id) => request(`/enquiries/${id}/retry-sync`, { method: 'POST' }),
   updateEnquiryStatus: (id, status) => request(`/enquiries/${id}`, { method: 'PATCH', body: { status } }),
   deleteEnquiry: (id) => request(`/enquiries/${id}`, { method: 'DELETE' }),
 

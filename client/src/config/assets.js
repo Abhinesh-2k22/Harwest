@@ -11,31 +11,31 @@
 export const ASSET_DEFAULTS = {
   // BRANDING
   'branding.logo': {
-    url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173304/harwest/logo.jpg',
+    url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367335/harwest/logo.jpg',
     type: 'image',
     label: 'HarWest official rectangular logo',
     resolution: 'Recommended Resolution: 480 × 150 px (or 640 × 200 px) · Horizontal Rectangle (~3.2 : 1 ratio) · Transparent PNG / WebP / JPG',
   },
 
   // HOME HERO
-  'hero.image': { url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173306/harwest/hero.jpg', type: 'image', label: 'Home hero background image' },
+  'hero.image': { url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367334/harwest/hero.jpg', type: 'image', label: 'Home hero background image' },
   'hero.video': { url: '', type: 'video', label: 'Home hero background video (optional, mp4/webm)' },
 
   // ABOUT US TAB
-  'about.factory': { url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173313/harwest/factory.jpg', type: 'image', label: 'About page header image' },
+  'about.factory': { url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367329/harwest/factory.jpg', type: 'image', label: 'About page header image' },
   'about.video': { url: '', type: 'video', label: 'About page header video (optional, mp4/webm)' },
-  'about.seedling': { url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173314/harwest/seedling.jpg', type: 'image', label: 'Sustainability / seedling photo' },
+  'about.seedling': { url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367328/harwest/seedling.jpg', type: 'image', label: 'Sustainability / seedling photo' },
 
   // PRODUCTS TAB
-  'products.image': { url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173313/harwest/factory.jpg', type: 'image', label: 'Products page header image' },
+  'products.image': { url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367329/harwest/factory.jpg', type: 'image', label: 'Products page header image' },
   'products.video': { url: '', type: 'video', label: 'Products page header video (optional, mp4/webm)' },
 
   // BLOG TAB
-  'blog.image': { url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173306/harwest/hero.jpg', type: 'image', label: 'Blog page header image' },
+  'blog.image': { url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367334/harwest/hero.jpg', type: 'image', label: 'Blog page header image' },
   'blog.video': { url: '', type: 'video', label: 'Blog page header video (optional, mp4/webm)' },
 
   // CONTACT TAB
-  'contact.image': { url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173306/harwest/hero.jpg', type: 'image', label: 'Contact page header image' },
+  'contact.image': { url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367334/harwest/hero.jpg', type: 'image', label: 'Contact page header image' },
   'contact.video': { url: '', type: 'video', label: 'Contact page header video (optional, mp4/webm)' },
 
   // FEATURED FACILITY VIDEO

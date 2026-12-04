@@ -112,6 +112,19 @@ const enquirySchema = new mongoose.Schema(
     message: { type: String, required: true },
     status: { type: String, enum: ['new', 'contacted', 'archived'], default: 'new' },
     clientIp: { type: String, default: '' },
+    delivery: {
+      status: {
+        type: String,
+        enum: ['pending', 'verified', 'partial', 'failed', 'not_configured'],
+        default: 'pending',
+      },
+      sheetUpdated: { type: Boolean, default: false },
+      sheetRow: { type: Number, default: null },
+      emailSent: { type: Boolean, default: false },
+      verifiedAt: { type: Date, default: null },
+      lastCheckedAt: { type: Date, default: null },
+      error: { type: String, default: '' },
+    },
   },
   { timestamps: true }
 );

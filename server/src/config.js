@@ -37,6 +37,10 @@ export const config = {
     process.env.GOOGLE_SHEETS_WEBHOOK_URL && !process.env.GOOGLE_SHEETS_WEBHOOK_URL.startsWith('PASTE_')
       ? process.env.GOOGLE_SHEETS_WEBHOOK_URL.trim()
       : '',
+  googleSheetsUrl:
+    process.env.GOOGLE_SHEETS_URL && !process.env.GOOGLE_SHEETS_URL.startsWith('PASTE_')
+      ? process.env.GOOGLE_SHEETS_URL.trim()
+      : '',
   notifyEmail:
     process.env.NOTIFY_EMAIL && !process.env.NOTIFY_EMAIL.startsWith('PASTE_')
       ? process.env.NOTIFY_EMAIL.trim()

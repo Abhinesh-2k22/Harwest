@@ -33,6 +33,8 @@ import {
   TrendingUp,
   Globe2,
   Crop,
+  FileSpreadsheet,
+  XCircle,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import { ASSET_DEFAULTS, ASSET_GROUPS } from '../config/assets';
@@ -370,6 +372,24 @@ function EnquiriesTab() {
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [webhookStatus, setWebhookStatus] = useState(null);
+  const [checkingWebhook, setCheckingWebhook] = useState(false);
+  const [retryingId, setRetryingId] = useState(null);
+
+  const checkWebhook = useCallback(async () => {
+    setCheckingWebhook(true);
+    try {
+      const status = await api.getEnquiryWebhookStatus();
+      setWebhookStatus(status);
+    } catch (e) {
+      setWebhookStatus({
+        configured: false,
+        reachable: false,
+        error: e.message || 'Could not check webhook status',
+      });
+    }
+    setCheckingWebhook(false);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -390,6 +410,23 @@ function EnquiriesTab() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    checkWebhook();
+  }, [checkWebhook]);
+
+  const retrySync = async (id) => {
+    setRetryingId(id);
+    try {
+      const res = await api.retryEnquirySync(id);
+      if (res?.enquiry) {
+        setEnquiries((prev) => prev.map((item) => (item._id === id ? res.enquiry : item)));
+      }
+    } catch (e) {
+      alert(e.message || 'Failed to retry sync');
+    }
+    setRetryingId(null);
+  };
 
   const handleResetClicks = async () => {
     if (
@@ -445,7 +482,37 @@ function EnquiriesTab() {
             Real-time enquiries submitted through the HarWest Contact Us form.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {webhookStatus?.sheetUrl ? (
+            <a
+              href={webhookStatus.sheetUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-sm font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-100"
+            >
+              <FileSpreadsheet size={15} className="text-emerald-700" />
+              Open Sheet
+              <ExternalLink size={13} className="opacity-75" />
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="Set GOOGLE_SHEETS_URL in server/.env to enable"
+              className="flex items-center gap-1.5 rounded-xl border border-shell-200 bg-shell-50 px-3.5 py-2 text-sm font-semibold text-shell-400 cursor-not-allowed"
+            >
+              <FileSpreadsheet size={15} />
+              Open Sheet
+            </button>
+          )}
+          <button
+            onClick={checkWebhook}
+            disabled={checkingWebhook}
+            className="flex items-center gap-1.5 rounded-xl border border-shell-200 bg-white px-3.5 py-2 text-sm font-semibold text-shell-700 shadow-sm transition hover:bg-shell-50"
+          >
+            <FileSpreadsheet size={15} className={checkingWebhook ? 'animate-pulse text-leaf-600' : 'text-leaf-600'} />
+            {checkingWebhook ? 'Checking...' : 'Check Sheet & Email'}
+          </button>
           <button
             onClick={load}
             disabled={loading}
@@ -455,6 +522,47 @@ function EnquiriesTab() {
           </button>
         </div>
       </div>
+
+      {/* Google Sheets & Email Connection Checker Banner */}
+      {webhookStatus && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs ${
+            webhookStatus.reachable
+              ? 'border-emerald-200 bg-emerald-50/80 text-emerald-900'
+              : 'border-amber-200 bg-amber-50/90 text-amber-900'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {webhookStatus.reachable ? (
+              <CheckCircle size={16} className="shrink-0 text-emerald-600" />
+            ) : (
+              <AlertTriangle size={16} className="shrink-0 text-amber-600" />
+            )}
+            <div>
+              <span className="font-bold">
+                {webhookStatus.reachable
+                  ? 'Google Sheets & Email Sync Connected'
+                  : webhookStatus.configured
+                  ? 'Google Sheets & Email Webhook Unreachable'
+                  : 'Google Sheets & Email Webhook Not Configured'}
+              </span>
+              {webhookStatus.reachable ? (
+                <span className="ml-2 text-emerald-800">
+                  {webhookStatus.spreadsheetName ? `Sheet: ${webhookStatus.spreadsheetName}` : ''}
+                  {webhookStatus.notifyEmail ? ` • Notify: ${webhookStatus.notifyEmail}` : ''}
+                </span>
+              ) : (
+                <span className="ml-2 text-amber-800">{webhookStatus.error}</span>
+              )}
+            </div>
+          </div>
+          {webhookStatus.checkedAt && (
+            <span className="text-[11px] opacity-75">
+              Checked {new Date(webhookStatus.checkedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-shell-200 pb-3">
@@ -610,6 +718,102 @@ function EnquiriesTab() {
                     </span>
                   )}
                 </div>
+
+                {/* Delivery Verification Checker (Google Sheets + Email) */}
+                {(() => {
+                  const d = enq.delivery || {};
+                  const isVerified = d.status === 'verified' && d.sheetUpdated === true && d.emailSent === true;
+                  const isPartial = d.status === 'partial';
+                  const isFailed = d.status === 'failed' || d.status === 'not_configured';
+                  const isPending = d.status === 'pending' && !d.lastCheckedAt;
+                  const isRetrying = retryingId === enq._id;
+
+                  return (
+                    <div
+                      className={`mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                        isVerified
+                          ? 'border-emerald-200 bg-emerald-50/70'
+                          : isPartial
+                          ? 'border-amber-200 bg-amber-50/70'
+                          : isFailed
+                          ? 'border-red-200 bg-red-50/70'
+                          : 'border-shell-200 bg-shell-50/70'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                            isVerified
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : isPartial
+                              ? 'bg-amber-100 text-amber-800'
+                              : isFailed
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-shell-200/80 text-shell-700'
+                          }`}
+                        >
+                          {isVerified ? (
+                            <CheckCircle size={12} />
+                          ) : isFailed || isPartial ? (
+                            <XCircle size={12} />
+                          ) : (
+                            <Clock size={12} />
+                          )}
+                          {isVerified
+                            ? 'Verified'
+                            : isPartial
+                            ? 'Partial Sync'
+                            : d.status === 'not_configured'
+                            ? 'Webhook Not Set'
+                            : isFailed
+                            ? 'Sync Failed'
+                            : isPending
+                            ? 'Pending Verification'
+                            : 'Not Verified'}
+                        </span>
+
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold ${
+                            d.sheetUpdated
+                              ? 'bg-white text-emerald-700 border border-emerald-200'
+                              : 'bg-white text-shell-600 border border-shell-200'
+                          }`}
+                        >
+                          <FileSpreadsheet size={12} />
+                          Sheet: {d.sheetUpdated ? `Updated${d.sheetRow ? ` (Row #${d.sheetRow})` : ''}` : 'Not Updated'}
+                        </span>
+
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold ${
+                            d.emailSent
+                              ? 'bg-white text-emerald-700 border border-emerald-200'
+                              : 'bg-white text-shell-600 border border-shell-200'
+                          }`}
+                        >
+                          <Mail size={12} />
+                          Email: {d.emailSent ? 'Sent' : 'Not Sent'}
+                        </span>
+
+                        {d.error && !isVerified && (
+                          <span className="text-[11px] text-red-700 font-medium">
+                            {d.error}
+                          </span>
+                        )}
+                      </div>
+
+                      {!isVerified && (
+                        <button
+                          onClick={() => retrySync(enq._id)}
+                          disabled={isRetrying}
+                          className="inline-flex items-center gap-1 rounded-lg border border-shell-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-shell-800 shadow-xs transition hover:bg-shell-100 disabled:opacity-50"
+                        >
+                          <RefreshCw size={11} className={isRetrying ? 'animate-spin' : ''} />
+                          {isRetrying ? 'Verifying...' : 'Sync & Verify'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {/* Message Body */}
                 <div className="mt-3.5 rounded-xl bg-shell-50/80 p-4 text-sm leading-relaxed text-shell-800 whitespace-pre-wrap border border-shell-100">

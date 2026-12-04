@@ -87,7 +87,7 @@ export default function BlogPost() {
             name: 'HarWest Coir Substrates',
             logo: {
               '@type': 'ImageObject',
-              url: 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173304/harwest/logo.jpg',
+              url: 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367335/harwest/logo.jpg',
             },
           },
           mainEntityOfPage: {

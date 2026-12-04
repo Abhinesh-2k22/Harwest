@@ -6,15 +6,37 @@ import { requireAdmin, csrfGuard } from '../middleware/auth.js';
 const router = Router();
 
 /**
- * Non-blocking webhook call to Google Apps Script.
- * Appends the enquiry to Google Sheets AND sends an instant email notification.
+ * Calls Google Apps Script webhook, verifies BOTH Google Sheet row append
+ * and Email notification succeeded, and persists the verified delivery status
+ * onto the Enquiry document in MongoDB.
  */
 async function forwardEnquiryToGoogleWebhook(enquiry) {
   const webhookUrl = config.googleSheetsWebhookUrl;
-  if (!webhookUrl) return;
+  const now = new Date();
+
+  const saveDelivery = async (delivery) => {
+    try {
+      await Enquiry.findByIdAndUpdate(enquiry._id, { delivery });
+    } catch (dbErr) {
+      console.error('[enquiries] Failed to save delivery status:', dbErr.message);
+    }
+    return delivery;
+  };
+
+  if (!webhookUrl) {
+    return saveDelivery({
+      status: 'not_configured',
+      sheetUpdated: false,
+      sheetRow: null,
+      emailSent: false,
+      verifiedAt: null,
+      lastCheckedAt: now,
+      error: 'GOOGLE_SHEETS_WEBHOOK_URL is not configured on the server.',
+    });
+  }
 
   try {
-    const createdAt = enquiry.createdAt ? new Date(enquiry.createdAt) : new Date();
+    const createdAt = enquiry.createdAt ? new Date(enquiry.createdAt) : now;
     const istTimestamp =
       createdAt.toLocaleString('en-IN', {
         timeZone: 'Asia/Kolkata',
@@ -54,13 +76,74 @@ async function forwardEnquiryToGoogleWebhook(enquiry) {
       redirect: 'follow',
     });
 
-    if (!res.ok) {
-      console.warn(`[enquiries] Google Webhook responded with HTTP ${res.status}`);
-    } else {
-      console.log('[enquiries] Forwarded enquiry to Google Sheets & Email webhook.');
+    const rawText = await res.text();
+    let data = null;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      // Google Apps Script returns HTML if deployment access isn't set to "Anyone" or script errored
     }
+
+    if (!res.ok || !data || typeof data !== 'object') {
+      const reason = !res.ok
+        ? `Webhook responded with HTTP ${res.status}`
+        : 'Webhook did not return JSON verification (check Apps Script deployment access is set to "Anyone").';
+      console.warn(`[enquiries] ${reason}`);
+      return saveDelivery({
+        status: 'failed',
+        sheetUpdated: false,
+        sheetRow: null,
+        emailSent: false,
+        verifiedAt: null,
+        lastCheckedAt: new Date(),
+        error: reason,
+      });
+    }
+
+    const sheetUpdated = data.sheetUpdated === true;
+    const emailSent = data.emailSent === true;
+    const sheetRow = Number.isInteger(data.sheetRow) ? data.sheetRow : null;
+
+    const errors = [];
+    if (!sheetUpdated) errors.push(data.sheetError || 'Google Sheet update was not verified');
+    if (!emailSent) errors.push(data.emailError || 'Email notification was not verified');
+    if (data.error && errors.length === 0) errors.push(String(data.error));
+
+    let status = 'failed';
+    if (sheetUpdated && emailSent) {
+      status = 'verified';
+    } else if (sheetUpdated || emailSent) {
+      status = 'partial';
+    }
+
+    const delivery = {
+      status,
+      sheetUpdated,
+      sheetRow,
+      emailSent,
+      verifiedAt: status === 'verified' ? new Date() : null,
+      lastCheckedAt: new Date(),
+      error: errors.join(' | ').slice(0, 500),
+    };
+
+    if (status === 'verified') {
+      console.log(`[enquiries] Verified Google Sheet (row ${sheetRow ?? '?'}) & Email delivery.`);
+    } else {
+      console.warn(`[enquiries] Delivery ${status}: ${delivery.error}`);
+    }
+
+    return saveDelivery(delivery);
   } catch (err) {
     console.error('[enquiries] Failed to forward enquiry to Google Webhook:', err.message);
+    return saveDelivery({
+      status: 'failed',
+      sheetUpdated: false,
+      sheetRow: null,
+      emailSent: false,
+      verifiedAt: null,
+      lastCheckedAt: new Date(),
+      error: err.message || 'Network error calling Google Webhook',
+    });
   }
 }
 
@@ -118,6 +201,66 @@ router.post('/', async (req, res) => {
   }
 });
 
+// ADMIN: Check Google Sheets & Email webhook configuration and live connectivity
+router.get('/webhook-status', requireAdmin, async (_req, res) => {
+  const webhookUrl = config.googleSheetsWebhookUrl;
+  const sheetUrl = config.googleSheetsUrl;
+  const notifyEmail = config.notifyEmail;
+
+  if (!webhookUrl) {
+    return res.json({
+      configured: false,
+      reachable: false,
+      notifyEmail,
+      sheetUrl,
+      error: 'GOOGLE_SHEETS_WEBHOOK_URL is not set in server environment variables.',
+    });
+  }
+
+  try {
+    const response = await fetch(webhookUrl, { method: 'GET', redirect: 'follow' });
+    const raw = await response.text();
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      // non-JSON response
+    }
+
+    if (response.ok && data && data.ok === true) {
+      return res.json({
+        configured: true,
+        reachable: true,
+        notifyEmail,
+        sheetUrl,
+        sheetName: data.sheetName || '',
+        spreadsheetName: data.spreadsheetName || '',
+        checkedAt: new Date().toISOString(),
+      });
+    }
+
+    return res.json({
+      configured: true,
+      reachable: false,
+      notifyEmail,
+      sheetUrl,
+      error: !response.ok
+        ? `Webhook returned HTTP ${response.status}`
+        : 'Webhook did not return valid health-check JSON. Re-deploy Apps Script with Access = "Anyone".',
+      checkedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    return res.json({
+      configured: true,
+      reachable: false,
+      notifyEmail,
+      sheetUrl,
+      error: err.message || 'Could not reach webhook URL.',
+      checkedAt: new Date().toISOString(),
+    });
+  }
+});
+
 // ADMIN: Get all enquiries
 router.get('/', requireAdmin, async (req, res) => {
   try {
@@ -128,6 +271,21 @@ router.get('/', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('[enquiries] Error fetching enquiries:', err);
     res.status(500).json({ error: 'Failed to fetch enquiries' });
+  }
+});
+
+// ADMIN: Retry syncing an enquiry to Google Sheets & Email and verify both
+router.post('/:id/retry-sync', requireAdmin, csrfGuard, async (req, res) => {
+  try {
+    const enquiry = await Enquiry.findById(req.params.id);
+    if (!enquiry) return res.status(404).json({ error: 'Enquiry not found' });
+
+    const delivery = await forwardEnquiryToGoogleWebhook(enquiry);
+    const updated = await Enquiry.findById(req.params.id).lean();
+    res.json({ enquiry: updated, delivery });
+  } catch (err) {
+    console.error('[enquiries] Error retrying sync:', err);
+    res.status(500).json({ error: 'Failed to retry sync' });
   }
 });
 

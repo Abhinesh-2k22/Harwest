@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 const SITE_URL = 'https://harwestcoirs.com';
-const DEFAULT_IMAGE = 'https://res.cloudinary.com/yi8e4nqo/image/upload/v1793173304/harwest/logo.jpg';
+const DEFAULT_IMAGE = 'https://res.cloudinary.com/fgpokwkf/image/upload/v1796367335/harwest/logo.jpg';
 
 function upsertMeta(selector, attrName, attrValue, content) {
   let el = document.head.querySelector(selector);
