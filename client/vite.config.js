@@ -95,7 +95,7 @@ function quietProxy(target) {
 }
 
 // In dev, /api and /uploads are proxied to the Node server so the admin
-// cookie stays same-origin (required for SameSite=Strict cookies)
+// cookie stays same-origin (required for SameSite=Strict cookies).
 export default defineConfig({
   plugins: [react(), tailwindcss(), autoStartBackendPlugin()],
   server: {
